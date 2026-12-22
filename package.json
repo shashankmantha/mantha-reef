@@ -1,0 +1,103 @@
+{
+  "name": "mantha-reef",
+  "displayName": "Mantha Reef",
+  "description": "Scan open code for security vulnerabilities, with a local AI agent that explains findings.",
+  "version": "0.0.1",
+  "publisher": "shashankmantha",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "manthaReef.openChat",
+        "title": "Mantha Reef: Open Chat Panel"
+      },
+      {
+        "command": "manthaReef.askCurrentFile",
+        "title": "Mantha Reef: Ask About Current File"
+      },
+      {
+        "command": "manthaReef.scanCurrentFile",
+        "title": "Mantha Reef: Scan Current File"
+      },
+      {
+        "command": "manthaReef.clearOutput",
+        "title": "Mantha Reef: Clear Output"
+      }
+    ],
+    "configuration": {
+      "title": "Mantha Reef",
+      "properties": {
+        "manthaReef.modelEndpoint": {
+          "type": "string",
+          "default": "http://localhost:11434/api/chat",
+          "description": "Ollama chat endpoint."
+        },
+        "manthaReef.modelName": {
+          "type": "string",
+          "default": "deepseek-r1:7b",
+          "description": "Ollama model name. Models that support tool calling are recommended for the agent."
+        },
+        "manthaReef.maxCharsPerFile": {
+          "type": "number",
+          "default": 12000,
+          "description": "Maximum characters from the current file to send to the local model."
+        },
+        "manthaReef.maxWorkspaceFiles": {
+          "type": "number",
+          "default": 20,
+          "description": "Maximum number of workspace files to send to the local model."
+        },
+        "manthaReef.maxTotalWorkspaceChars": {
+          "type": "number",
+          "default": 80000,
+          "description": "Maximum total workspace characters to send to the local model."
+        },
+        "manthaReef.scanner.scanOnOpenAndSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Scan files with the built-in rules when they are opened or saved."
+        },
+        "manthaReef.scanner.maxLines": {
+          "type": "number",
+          "default": 20000,
+          "description": "Maximum lines per file checked by the built-in rules. Longer files are reported as partly scanned."
+        },
+        "manthaReef.manthaRay.image": {
+          "type": "string",
+          "default": "static-triage:core",
+          "description": "Mantha Ray analysis image used for deep scans (not wired up yet)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src",
+    "test": "vscode-test",
+    "test:unit": "npm run compile && mocha --ui tdd \"out/test/unit/**/*.test.js\""
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "20.x",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-cli": "^0.0.9",
+    "@vscode/test-electron": "^2.4.0",
+    "eslint": "^8.57.0",
+    "typescript": "^5.4.5",
+    "typescript-eslint": "^8.59.2",
+    "mocha": "^10.8.2"
+  }
+}
