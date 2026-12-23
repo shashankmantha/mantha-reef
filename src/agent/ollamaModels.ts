@@ -38,3 +38,42 @@ export async function listOllamaModels(endpoint: string): Promise<OllamaModelInf
 
 	return data.models ?? [];
 }
+interface OllamaShowResponse {
+	capabilities?: string[];
+}
+
+/**
+ * Whether a model can call tools, from Ollama's /api/show capabilities.
+ * Returns undefined when Ollama doesn't report capabilities (older servers),
+ * so callers can still try tools and fall back on a "does not support tools" error.
+ */
+export async function modelSupportsTools(endpoint: string, model: string): Promise<boolean | undefined> {
+	try {
+		const response = await fetch(`${getOllamaBaseUrl(endpoint)}/api/show`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ model }),
+		});
+		if (!response.ok) {
+			return undefined;
+		}
+		const data = await response.json() as OllamaShowResponse;
+		return Array.isArray(data.capabilities) ? data.capabilities.includes('tools') : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export interface OllamaModelWithCapabilities extends OllamaModelInfo {
+	supportsTools?: boolean;
+}
+
+export async function listOllamaModelsWithCapabilities(endpoint: string): Promise<OllamaModelWithCapabilities[]> {
+	const models = await listOllamaModels(endpoint);
+	return Promise.all(
+		models.map(async model => ({
+			...model,
+			supportsTools: await modelSupportsTools(endpoint, model.name || model.model || ''),
+		}))
+	);
+}

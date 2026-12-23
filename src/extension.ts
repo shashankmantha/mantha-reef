@@ -1,12 +1,13 @@
 import * as vscode from 'vscode';
 
-import { askOllama } from './agent/ollamaClient';
+import { answerQuestion } from './agent/answer';
+import { WorkspaceToolHost } from './agent/workspaceToolHost';
 import { buildCurrentFilePrompt, buildWorkspacePrompt } from './agent/prompts';
 import { getActiveDocument, getWorkspaceName } from './documents/activeDocument';
 import { createFilePayload } from './documents/filePayload';
 import { createWorkspacePayloads, getWorkspaceRootName } from './documents/workspacePayload';
 import { getChatWebviewHtml } from './ui/chatWebview';
-import { listOllamaModels } from './agent/ollamaModels';
+import { listOllamaModelsWithCapabilities } from './agent/ollamaModels';
 import { createNonce } from './ui/nonce';
 import { registerScanner } from './scanner/diagnostics';
 import { formatFindingsForPrompt } from './agent/findingsContext';
@@ -26,7 +27,8 @@ export function activate(context: vscode.ExtensionContext) {
 	console.log('Mantha Reef extension is now active');
 
 	const output = vscode.window.createOutputChannel('Mantha Reef');
-	const store = registerScanner(context, output);
+	const scanner = registerScanner(context, output);
+	const store = scanner.store;
 
 	const fileFindingsText = (uri: vscode.Uri) =>
 		formatFindingsForPrompt([{ path: vscode.workspace.asRelativePath(uri, false), findings: store.findingsFor(uri) }]);
@@ -37,6 +39,9 @@ export function activate(context: vscode.ExtensionContext) {
 		) + '\n(Only files scanned so far are included. Run Mantha Reef: Scan Workspace for full coverage.)';
 
 	let chatPanel: vscode.WebviewPanel | undefined;
+
+	// Reads lastActiveTextEditor (declared below) only when a tool runs, after activation.
+	const toolHost = new WorkspaceToolHost(scanner, () => getActiveDocument(lastActiveTextEditor));
 
 	let lastActiveTextEditor: vscode.TextEditor | undefined = vscode.window.activeTextEditor;
 
@@ -129,7 +134,7 @@ export function activate(context: vscode.ExtensionContext) {
 				const currentModel = config.get<string>('modelName', 'deepseek-r1:7b');
 
 				try {
-					const models = await listOllamaModels(endpoint);
+					const models = await listOllamaModelsWithCapabilities(endpoint);
 
 					panel.webview.postMessage({
 						command: 'models',
@@ -278,7 +283,20 @@ export function activate(context: vscode.ExtensionContext) {
 						});
 
 						try {
-							const answer = await askOllama(endpoint, model, prompt);
+							const answer = await answerQuestion({
+								endpoint,
+								model,
+								prompt,
+								host: toolHost,
+								onToolCall: name => panel.webview.postMessage({
+									command: 'thinking',
+									text: `Mantha Reef agent: running ${name}...`,
+									file: payload.relativePath,
+									workspace: getWorkspaceName(document),
+									model,
+									question,
+								}),
+							});
 
 							await addChatTurn(context, {
 								scope: 'file',
@@ -355,7 +373,20 @@ export function activate(context: vscode.ExtensionContext) {
 							const chatHistoryText = formatChatHistoryForPrompt(chatHistory);
 
 							const prompt = buildWorkspacePrompt(payloads, question, chatHistoryText, workspaceFindingsText());
-							const answer = await askOllama(endpoint, model, prompt);
+							const answer = await answerQuestion({
+								endpoint,
+								model,
+								prompt,
+								host: toolHost,
+								onToolCall: name => panel.webview.postMessage({
+									command: 'thinking',
+									text: `Mantha Reef agent: running ${name}...`,
+									file: `${payloads.length} files included`,
+									workspace: getWorkspaceRootName(),
+									model,
+									question,
+								}),
+							});
 
 							await addChatTurn(context, {
 								scope: 'workspace',
@@ -442,7 +473,13 @@ export function activate(context: vscode.ExtensionContext) {
 			output.appendLine('');
 
 			try {
-				const answer = await askOllama(endpoint, model, prompt);
+				const answer = await answerQuestion({
+					endpoint,
+					model,
+					prompt,
+					host: toolHost,
+					onToolCall: name => output.appendLine(`Mantha Reef agent: running ${name}...`),
+				});
 
 				await addChatTurn(context, {
 					scope: 'file',

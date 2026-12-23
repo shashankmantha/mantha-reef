@@ -4,8 +4,16 @@ import { FindingsTreeProvider } from '../ui/findingsView';
 import { scanText } from './engine';
 import { FindingsStore } from './findingsStore';
 import { loadRuleDirectory } from './ruleLoader';
-import { Rule } from './types';
-import { headline, scanWorkspace } from './workspaceScan';
+import { Rule, ScanResult } from './types';
+import { headline, scanWorkspace, WorkspaceScanSummary } from './workspaceScan';
+
+export interface ScannerApi {
+	store: FindingsStore;
+	rules: Rule[];
+	scanDocument(document: vscode.TextDocument): ScanResult | undefined;
+	/** Runs a workspace scan with a progress notification. Undefined if one is already running or no folder is open. */
+	scanWorkspace(): Promise<WorkspaceScanSummary | undefined>;
+}
 
 function shouldScan(document: vscode.TextDocument): boolean {
 	return document.uri.scheme === 'file' || document.uri.scheme === 'untitled';
@@ -29,7 +37,7 @@ function loadRules(context: vscode.ExtensionContext, output: vscode.OutputChanne
  * diagnostics, scan on open and save, Scan Current File, Scan Workspace and
  * the Findings view.
  */
-export function registerScanner(context: vscode.ExtensionContext, output: vscode.OutputChannel): FindingsStore {
+export function registerScanner(context: vscode.ExtensionContext, output: vscode.OutputChannel): ScannerApi {
 	const rules = loadRules(context, output);
 	const store = new FindingsStore();
 	const tree = new FindingsTreeProvider(store);
@@ -51,6 +59,27 @@ export function registerScanner(context: vscode.ExtensionContext, output: vscode
 		vscode.workspace.getConfiguration('manthaReef').get<boolean>('scanner.scanOnOpenAndSave', true);
 
 	let workspaceScanRunning = false;
+
+	const runWorkspaceScan = async (): Promise<WorkspaceScanSummary | undefined> => {
+		if (workspaceScanRunning || !vscode.workspace.workspaceFolders?.length) {
+			return undefined;
+		}
+		workspaceScanRunning = true;
+		try {
+			const summary = await vscode.window.withProgress(
+				{ location: vscode.ProgressLocation.Notification, title: 'Mantha Reef: scanning workspace', cancellable: true },
+				(progress, token) => scanWorkspace(rules, store, progress, token)
+			);
+			output.appendLine('');
+			output.appendLine(headline(summary));
+			for (const skipped of summary.skipped) {
+				output.appendLine(`  not fully checked: ${skipped.path} (${skipped.reason})`);
+			}
+			return summary;
+		} finally {
+			workspaceScanRunning = false;
+		}
+	};
 
 	context.subscriptions.push(
 		store,
@@ -93,24 +122,13 @@ export function registerScanner(context: vscode.ExtensionContext, output: vscode
 				vscode.window.showInformationMessage('Mantha Reef: a workspace scan is already running.');
 				return;
 			}
-			workspaceScanRunning = true;
-			try {
-				const summary = await vscode.window.withProgress(
-					{ location: vscode.ProgressLocation.Notification, title: 'Mantha Reef: scanning workspace', cancellable: true },
-					(progress, token) => scanWorkspace(rules, store, progress, token)
-				);
-				const line = headline(summary);
-				output.appendLine('');
-				output.appendLine(line);
-				for (const skipped of summary.skipped) {
-					output.appendLine(`  not fully checked: ${skipped.path} (${skipped.reason})`);
-				}
-				const choice = await vscode.window.showInformationMessage(`Mantha Reef: ${line}`, 'Show details');
-				if (choice === 'Show details') {
-					output.show(true);
-				}
-			} finally {
-				workspaceScanRunning = false;
+			const summary = await runWorkspaceScan();
+			if (!summary) {
+				return;
+			}
+			const choice = await vscode.window.showInformationMessage(`Mantha Reef: ${headline(summary)}`, 'Show details');
+			if (choice === 'Show details') {
+				output.show(true);
 			}
 		}),
 		vscode.commands.registerCommand('manthaReef.clearFindings', () => store.clear())
@@ -120,5 +138,5 @@ export function registerScanner(context: vscode.ExtensionContext, output: vscode
 		vscode.workspace.textDocuments.forEach(scanDocument);
 	}
 
-	return store;
+	return { store, rules, scanDocument, scanWorkspace: runWorkspaceScan };
 }

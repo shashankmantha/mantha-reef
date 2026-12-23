@@ -1,5 +1,12 @@
 # Change Log
 
+## Unreleased (M4)
+
+- Agent: tool-capable Ollama models can call five read-only tools (scan_file, scan_workspace, list_findings, finding_details, read_file) while answering chat questions. The chat status shows each tool call.
+- File access from tools is confined to the workspace folders, with symlinks resolved, and capped at 200 lines and 12,000 characters per result.
+- The model list checks Ollama's /api/show capabilities and marks tool-capable models as recommended. Other models fall back to plain chat, also if Ollama answers that a model does not support tools.
+- New settings: manthaReef.agent.enabled and manthaReef.agent.maxSteps.
+
 ## Unreleased (M3)
 
 - Explain with Mantha Reef: a quick fix on every finding and an inline button in the Findings view. The model gets the finding, the rule's explanation and the code around it, and answers with a verdict, the risk and a fix.

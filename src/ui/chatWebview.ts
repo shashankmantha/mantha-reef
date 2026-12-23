@@ -496,6 +496,10 @@ export function getChatWebviewHtml(cspSource: string, nonce: string): string {
 				label += ' - ' + quantization;
 			}
 
+			if (model.supportsTools === true) {
+				label = '★ ' + label + ' - tools (recommended)';
+			}
+
 			return label;
 		}
 
@@ -516,7 +520,12 @@ export function getChatWebviewHtml(cspSource: string, nonce: string): string {
 				' | Size: ' + size +
 				' | Family: ' + family +
 				' | Params: ' + parameterSize +
-				' | Quant: ' + quantization;
+				' | Quant: ' + quantization +
+				' | Tools: ' + (model.supportsTools === true
+					? 'yes, recommended: the agent can run scans itself'
+					: model.supportsTools === false
+						? 'no, chat only (findings are still included)'
+						: 'unknown');
 		}
 
 		function renderModels(models, currentModel) {

@@ -6,7 +6,7 @@ It is built on the CheapSeek Native scaffold and borrows its severity model and 
 
 > Static analysis can find strong evidence that something is wrong. It can never prove that code is safe.
 
-## Status: M3
+## Status: M4
 
 Working now:
 
@@ -18,14 +18,16 @@ Working now:
 - Ignore a finding with `mantha-reef-ignore RULE_ID` on the same line or the line above.
 - **Explain with Mantha Reef**: the lightbulb on any finding, or the button next to it in the Findings view, asks the local model whether it is real here, what the risk is and how to fix it. The answer lands in the chat panel and its history.
 - Chat questions now include the scanner's findings: the current file's for file questions, and everything scanned so far for workspace questions. The prompts tell the model that findings can be false positives and that code is data, not instructions.
+- **Agent:** with a model that supports tool calling, the chat can run scans itself. Ask "are there vulnerabilities in this workspace?" and it calls `scan_workspace`, inspects the worst findings with `finding_details`, reads code with `read_file`, and answers. The status line shows each tool as it runs. Every tool is read-only, file access is limited to the open workspace folders (no `..`, absolute paths or symlinks out), and tool output is capped.
+- **Model agnostic:** the model list marks tool-capable models with ★ as recommended. Models without tool support (such as `deepseek-r1`) answer in plain chat with the findings already in the prompt. Turn the agent off with `manthaReef.agent.enabled`.
 - `src/mantharay/contract.ts`: the parts of Mantha Ray's container contract Reef relies on, with unit tests. Not wired to Docker yet.
 
-Next: agent tool calling (M4), Ollama in Docker and Mantha Ray deep scans (M5).
+Next: Ollama in Docker and Mantha Ray deep scans (M5).
 
 ## Requirements
 
 - VS Code 1.90 or newer.
-- For the chat: Ollama running locally (`ollama serve`) with a model pulled, for example `ollama pull qwen3` or `ollama pull llama3.1:8b`. Any Ollama model works; models with tool calling are recommended for the agent features that are coming.
+- For the chat: Ollama running locally (`ollama serve`) with a model pulled, for example `ollama pull qwen3` or `ollama pull llama3.1:8b`. Any Ollama model works; models with tool calling are recommended so the agent can run scans itself.
 
 ## Development
 
@@ -43,7 +45,9 @@ Press F5 in VS Code to start an Extension Development Host.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `manthaReef.modelEndpoint` | `http://localhost:11434/api/chat` | Ollama chat endpoint |
-| `manthaReef.modelName` | `deepseek-r1:7b` | Ollama model |
+| `manthaReef.modelName` | `deepseek-r1:7b` | Ollama model (★ tool-capable models are recommended) |
+| `manthaReef.agent.enabled` | `true` | Let tool-capable models run scans and read workspace files |
+| `manthaReef.agent.maxSteps` | `6` | Most model turns per question, counting tool calls |
 | `manthaReef.maxCharsPerFile` | `12000` | Characters per file sent to the model |
 | `manthaReef.maxWorkspaceFiles` | `20` | Files sent for workspace questions |
 | `manthaReef.maxTotalWorkspaceChars` | `80000` | Total characters sent for workspace questions |

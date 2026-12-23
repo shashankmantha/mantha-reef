@@ -60,7 +60,7 @@
         "manthaReef.modelName": {
           "type": "string",
           "default": "deepseek-r1:7b",
-          "description": "Ollama model name. Models that support tool calling are recommended for the agent."
+          "description": "Ollama model name. Any model works; models that support tool calling (marked \u2605 in the chat panel) are recommended, because they let the agent run scans itself."
         },
         "manthaReef.maxCharsPerFile": {
           "type": "number",
@@ -101,6 +101,18 @@
           "type": "string",
           "default": "static-triage:core",
           "description": "Mantha Ray analysis image used for deep scans (not wired up yet)."
+        },
+        "manthaReef.agent.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let models that support tool calling run Mantha Reef scans and read workspace files to answer. Models without tool support always use plain chat."
+        },
+        "manthaReef.agent.maxSteps": {
+          "type": "number",
+          "default": 6,
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Most model turns the agent may take for one question, counting tool calls."
         }
       }
     },
