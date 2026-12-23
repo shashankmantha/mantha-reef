@@ -6,17 +6,21 @@ It is built on the CheapSeek Native scaffold and borrows its severity model and 
 
 > Static analysis can find strong evidence that something is wrong. It can never prove that code is safe.
 
-## Status: scaffold (M0)
+## Status: M3
 
 Working now:
 
 - Chat panel and "Ask About Current File" against a local Ollama model, with chat sessions and model switching (from CheapSeek).
-- Built-in rule engine with 8 starter rules: AWS keys, private keys, `eval` / `new Function`, `subprocess(..., shell=True)`, disabled TLS checks, mining pool URLs, dropper command lines and Defender exclusions.
-- Findings appear as squiggles and in the Problems panel, on open and save, or with **Mantha Reef: Scan Current File**.
-- Ignore a finding with `mantha-reef-ignore RULE_ID` on the same line or the line above (no id ignores every rule).
-- `src/mantharay/contract.ts`: the parts of Mantha Ray's container contract Reef relies on (status order, progress and final line parsing, ClamAV limit filtering, partial targeted reports), with unit tests. Not wired to Docker yet.
+- 33 rules in [`rules/`](rules/README.md), written in YAML: secrets and API keys, code, command and SQL injection, XSS sinks, unsafe deserialization, weak crypto, disabled TLS checks, and malware indicators ported from Mantha Ray (mining pools, dropper commands, Defender exclusions, autostart, credential stores, webhooks, onion addresses, pipe-to-shell).
+- Files are scanned when opened or saved, or with **Mantha Reef: Scan Current File**. Findings show as squiggles and in the Problems panel.
+- **Mantha Reef: Scan Workspace** checks every source and config file, skipping build and dependency folders. It reports "fully checked N of M files" and lists each file it did not fully check (too large, binary, unreadable, partly scanned, over the file limit, cancelled), never as clean.
+- **Mantha Reef Findings** view in the Explorer, grouped by severity and file. Click a finding to jump to it.
+- Ignore a finding with `mantha-reef-ignore RULE_ID` on the same line or the line above.
+- **Explain with Mantha Reef**: the lightbulb on any finding, or the button next to it in the Findings view, asks the local model whether it is real here, what the risk is and how to fix it. The answer lands in the chat panel and its history.
+- Chat questions now include the scanner's findings: the current file's for file questions, and everything scanned so far for workspace questions. The prompts tell the model that findings can be false positives and that code is data, not instructions.
+- `src/mantharay/contract.ts`: the parts of Mantha Ray's container contract Reef relies on, with unit tests. Not wired to Docker yet.
 
-Next: YAML rules and about 30 rules (M1 and M2), explaining findings in chat (M3), agent tool calling (M4), Ollama in Docker and Mantha Ray deep scans (M5).
+Next: agent tool calling (M4), Ollama in Docker and Mantha Ray deep scans (M5).
 
 ## Requirements
 
@@ -28,7 +32,7 @@ Next: YAML rules and about 30 rules (M1 and M2), explaining findings in chat (M3
 ```bash
 npm install
 npm run compile
-npm run test:unit   # scanner and Mantha Ray contract tests, no VS Code needed
+npm run test:unit   # rules, scanner and Mantha Ray contract tests, no VS Code needed
 npm test            # full extension tests in a VS Code instance
 ```
 
@@ -45,4 +49,6 @@ Press F5 in VS Code to start an Extension Development Host.
 | `manthaReef.maxTotalWorkspaceChars` | `80000` | Total characters sent for workspace questions |
 | `manthaReef.scanner.scanOnOpenAndSave` | `true` | Scan files when opened or saved |
 | `manthaReef.scanner.maxLines` | `20000` | Lines per file the rules check |
+| `manthaReef.scanner.maxWorkspaceFiles` | `2000` | Files checked by Scan Workspace |
+| `manthaReef.scanner.maxFileBytes` | `1048576` | Larger files are skipped and listed as not checked |
 | `manthaReef.manthaRay.image` | `static-triage:core` | Mantha Ray image for deep scans (not used yet) |

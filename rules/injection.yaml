@@ -1,0 +1,133 @@
+# Code, command and query injection sinks.
+- id: MR-JS-EVAL
+  title: Dynamic code execution with eval or new Function
+  severity: suspicious
+  cwe: CWE-95
+  languages: [javascript, typescript, javascriptreact, typescriptreact]
+  pattern: '(?<![\w.])(?:eval\s*\(|new\s+Function\s*\()'
+  explanation: Running strings as code lets attacker-controlled input execute arbitrary JavaScript.
+  fix: Parse data with JSON.parse or use a lookup table instead of building code.
+  examples:
+    match: ['eval(input)', 'const f = new Function("a", body)']
+    noMatch: ['retrieval(input)', 'model.eval()']
+
+- id: MR-JS-EXEC-INTERPOLATED
+  title: Shell command built from variables
+  severity: threat
+  cwe: CWE-78
+  languages: [javascript, typescript, javascriptreact, typescriptreact]
+  pattern: '\bexec(?:Sync)?\s*\(\s*(?:`[^`]*\$\{|[^,)]*["''`]\s*\+)'
+  explanation: child_process.exec runs a shell, so variables in the command string can inject extra commands.
+  fix: Use execFile or spawn with an argument array and no shell.
+  examples:
+    match: ['exec(`ls ${dir}`)', 'execSync("rm -rf " + path)']
+    noMatch: ['execFile("ls", [dir])', 'regex.exec(text)']
+
+- id: MR-JS-INNERHTML
+  title: HTML written from a variable
+  severity: suspicious
+  cwe: CWE-79
+  languages: [javascript, typescript, javascriptreact, typescriptreact, html]
+  pattern: '\.(?:innerHTML|outerHTML)\s*\+?=(?!=)(?!\s*[''"`][^''"`$]*[''"`]\s*;?\s*$)|\bdocument\.write(?:ln)?\s*\(|dangerouslySetInnerHTML'
+  explanation: Inserting untrusted text as HTML allows cross-site scripting.
+  fix: Use textContent, or sanitize with a library such as DOMPurify first.
+  examples:
+    match: ['el.innerHTML = userInput;', 'document.write(msg)', '<div dangerouslySetInnerHTML={{__html: x}} />']
+    noMatch: ['el.innerHTML = "";', 'el.textContent = userInput;']
+
+- id: MR-JS-SQL-CONCAT
+  title: SQL query built by string concatenation
+  severity: threat
+  cwe: CWE-89
+  languages: [javascript, typescript]
+  pattern: '\b(?:query|execute|raw)\s*\(\s*(?:`[^`]*\b(?:SELECT|INSERT|UPDATE|DELETE)\b[^`]*\$\{|["''][^"'']*\b(?:SELECT|INSERT|UPDATE|DELETE)\b[^"'']*["'']\s*\+)'
+  flags: i
+  explanation: Building SQL from variables allows SQL injection.
+  fix: Use parameterised queries (placeholders such as ? or $1) and pass values separately.
+  examples:
+    match: ['db.query(`SELECT * FROM users WHERE id = ${id}`)', 'db.query("SELECT * FROM t WHERE a=" + a)']
+    noMatch: ['db.query("SELECT * FROM t WHERE a = $1", [a])']
+
+- id: MR-PY-OS-SYSTEM
+  title: Shell command through os.system or os.popen
+  severity: suspicious
+  cwe: CWE-78
+  languages: [python]
+  pattern: '\bos\.(?:system|popen)\s*\('
+  explanation: These run the string through a shell, so any user input in it can inject commands.
+  fix: Use subprocess.run with a list of arguments.
+  examples:
+    match: ['os.system("ping " + host)']
+    noMatch: ['subprocess.run(["ping", host])']
+
+- id: MR-PY-SHELL-TRUE
+  title: subprocess call with shell=True
+  severity: suspicious
+  cwe: CWE-78
+  languages: [python]
+  pattern: '\bsubprocess\.\w+\([^)]*shell\s*=\s*True'
+  explanation: With shell=True, any user input in the command can inject extra shell commands.
+  fix: Pass the command as a list of arguments and leave shell=False.
+  examples:
+    match: ['subprocess.run(cmd, shell=True)']
+    noMatch: ['subprocess.run(["ls", path])']
+
+- id: MR-PY-EVAL
+  title: Dynamic code execution with eval or exec
+  severity: suspicious
+  cwe: CWE-95
+  languages: [python]
+  pattern: '(?<![\w.])(?:eval|exec)\s*\('
+  explanation: Running strings as Python lets attacker-controlled input execute arbitrary code.
+  fix: Use ast.literal_eval for data, or a dispatch table instead of building code.
+  examples:
+    match: ['result = eval(expr)', 'exec(code)']
+    noMatch: ['ast.literal_eval(expr)', 'model.eval()']
+
+- id: MR-PY-SQL-FORMAT
+  title: SQL query built with string formatting
+  severity: threat
+  cwe: CWE-89
+  languages: [python]
+  pattern: '\.execute(?:many)?\s*\(\s*(?:f["'']|["''][^"'']*["'']\s*(?:%|\.format\(|\+))'
+  explanation: Formatting values into SQL allows SQL injection.
+  fix: Pass values as parameters, for example cursor.execute("... WHERE id = %s", (id,)).
+  examples:
+    match: ['cur.execute(f"SELECT * FROM t WHERE id={id}")', 'cur.execute("SELECT * FROM t WHERE id=%s" % id)']
+    noMatch: ['cur.execute("SELECT * FROM t WHERE id=%s", (id,))']
+
+- id: MR-PY-FLASK-DEBUG
+  title: Flask app run with debug=True
+  severity: suspicious
+  cwe: CWE-489
+  languages: [python]
+  pattern: '\.run\([^)]*debug\s*=\s*True'
+  explanation: The Werkzeug debugger lets anyone who reaches the page run Python on the server.
+  fix: Turn debug off outside local development, for example from an environment variable.
+  examples:
+    match: ['app.run(host="0.0.0.0", debug=True)']
+    noMatch: ['app.run(debug=os.getenv("FLASK_DEBUG") == "1")']
+
+- id: MR-JAVA-RUNTIME-EXEC
+  title: Runtime.exec or ProcessBuilder with a built command
+  severity: suspicious
+  cwe: CWE-78
+  languages: [java, kotlin]
+  pattern: '\bRuntime\.getRuntime\(\)\.exec\s*\([^)]*\+'
+  explanation: A command string built from variables can be used to run extra commands.
+  fix: Pass a fixed program and an argument array, and validate any user input.
+  examples:
+    match: ['Runtime.getRuntime().exec("ping " + host)']
+    noMatch: ['new ProcessBuilder("ping", host).start()']
+
+- id: MR-PHP-USER-INPUT-EXEC
+  title: Request input passed to code or command execution
+  severity: threat
+  cwe: CWE-78
+  languages: [php]
+  pattern: '\b(?:eval|assert|system|exec|shell_exec|passthru|popen|proc_open|include|require)(?:_once)?\s*\(?[^;]*\$_(?:GET|POST|REQUEST|COOKIE)'
+  explanation: Request parameters reach a function that runs code or shell commands. This is a classic web shell or remote code execution bug.
+  fix: Never pass request input to these functions; use an allow list of fixed values.
+  examples:
+    match: ['system($_GET["cmd"]);', 'include $_GET["page"];']
+    noMatch: ['echo htmlspecialchars($_GET["q"]);']

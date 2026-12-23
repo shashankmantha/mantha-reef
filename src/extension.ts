@@ -9,6 +9,8 @@ import { getChatWebviewHtml } from './ui/chatWebview';
 import { listOllamaModels } from './agent/ollamaModels';
 import { createNonce } from './ui/nonce';
 import { registerScanner } from './scanner/diagnostics';
+import { formatFindingsForPrompt } from './agent/findingsContext';
+import { registerExplainFinding } from './agent/explainFinding';
 
 import {
 	addChatTurn,
@@ -24,6 +26,17 @@ export function activate(context: vscode.ExtensionContext) {
 	console.log('Mantha Reef extension is now active');
 
 	const output = vscode.window.createOutputChannel('Mantha Reef');
+	const store = registerScanner(context, output);
+
+	const fileFindingsText = (uri: vscode.Uri) =>
+		formatFindingsForPrompt([{ path: vscode.workspace.asRelativePath(uri, false), findings: store.findingsFor(uri) }]);
+
+	const workspaceFindingsText = () =>
+		formatFindingsForPrompt(
+			store.all().map(entry => ({ path: vscode.workspace.asRelativePath(entry.uri, false), findings: entry.findings }))
+		) + '\n(Only files scanned so far are included. Run Mantha Reef: Scan Workspace for full coverage.)';
+
+	let chatPanel: vscode.WebviewPanel | undefined;
 
 	let lastActiveTextEditor: vscode.TextEditor | undefined = vscode.window.activeTextEditor;
 
@@ -48,14 +61,24 @@ export function activate(context: vscode.ExtensionContext) {
 	const openChatCommand = vscode.commands.registerCommand(
 		'manthaReef.openChat',
 		async () => {
+			if (chatPanel) {
+				chatPanel.reveal(vscode.ViewColumn.Beside, true);
+				return;
+			}
+
 			const panel = vscode.window.createWebviewPanel(
 				'manthaReefChat',
 				'Mantha Reef',
 				vscode.ViewColumn.Beside,
 				{
 					enableScripts: true,
+					retainContextWhenHidden: true,
 				}
 			);
+			chatPanel = panel;
+			panel.onDidDispose(() => {
+				chatPanel = undefined;
+			}, undefined, context.subscriptions);
 
 			const postCurrentContext = () => {
 				const document = getActiveDocument(lastActiveTextEditor);
@@ -242,7 +265,7 @@ export function activate(context: vscode.ExtensionContext) {
 						const chatHistoryText = formatChatHistoryForPrompt(chatHistory);
 
 						const payload = createFilePayload(document, maxCharsPerFile);
-						const prompt = buildCurrentFilePrompt(payload, question, chatHistoryText);
+						const prompt = buildCurrentFilePrompt(payload, question, chatHistoryText, fileFindingsText(document.uri));
 						
 						
 						panel.webview.postMessage({
@@ -331,7 +354,7 @@ export function activate(context: vscode.ExtensionContext) {
 							const chatHistory = getChatHistory(context);
 							const chatHistoryText = formatChatHistoryForPrompt(chatHistory);
 
-							const prompt = buildWorkspacePrompt(payloads, question, chatHistoryText);
+							const prompt = buildWorkspacePrompt(payloads, question, chatHistoryText, workspaceFindingsText());
 							const answer = await askOllama(endpoint, model, prompt);
 
 							await addChatTurn(context, {
@@ -406,7 +429,7 @@ export function activate(context: vscode.ExtensionContext) {
 			const chatHistoryText = formatChatHistoryForPrompt(chatHistory);		
 
 			const payload = createFilePayload(document, maxCharsPerFile);
-			const prompt = buildCurrentFilePrompt(payload, question, chatHistoryText);
+			const prompt = buildCurrentFilePrompt(payload, question, chatHistoryText, fileFindingsText(document.uri));
 
 			output.clear();
 			output.show(true);
@@ -460,7 +483,16 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	);
 
-	registerScanner(context);
+	registerExplainFinding(context, store, async () => {
+		const wasOpen = chatPanel !== undefined;
+		await vscode.commands.executeCommand('manthaReef.openChat');
+		if (!wasOpen) {
+			// The webview has no ready handshake yet; give its script time to load,
+			// as the other startup messages above do.
+			await new Promise(resolve => setTimeout(resolve, 500));
+		}
+		return chatPanel;
+	});
 
 	context.subscriptions.push(
 		openChatCommand,

@@ -26,12 +26,27 @@
         "title": "Mantha Reef: Ask About Current File"
       },
       {
+        "command": "manthaReef.scanWorkspace",
+        "title": "Mantha Reef: Scan Workspace",
+        "icon": "$(search)"
+      },
+      {
         "command": "manthaReef.scanCurrentFile",
         "title": "Mantha Reef: Scan Current File"
       },
       {
         "command": "manthaReef.clearOutput",
         "title": "Mantha Reef: Clear Output"
+      },
+      {
+        "command": "manthaReef.clearFindings",
+        "title": "Mantha Reef: Clear Findings",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "manthaReef.explainFinding",
+        "title": "Mantha Reef: Explain Finding",
+        "icon": "$(comment-discussion)"
       }
     ],
     "configuration": {
@@ -72,12 +87,68 @@
           "default": 20000,
           "description": "Maximum lines per file checked by the built-in rules. Longer files are reported as partly scanned."
         },
+        "manthaReef.scanner.maxWorkspaceFiles": {
+          "type": "number",
+          "default": 2000,
+          "description": "Maximum files checked by Scan Workspace. Files past the limit are reported as not checked."
+        },
+        "manthaReef.scanner.maxFileBytes": {
+          "type": "number",
+          "default": 1048576,
+          "description": "Files larger than this (in bytes) are skipped by Scan Workspace and reported as not checked."
+        },
         "manthaReef.manthaRay.image": {
           "type": "string",
           "default": "static-triage:core",
           "description": "Mantha Ray analysis image used for deep scans (not wired up yet)."
         }
       }
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "manthaReef.findings",
+          "name": "Mantha Reef Findings"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "manthaReef.findings",
+        "contents": "No findings yet. Files are scanned when you open or save them.\n[Scan Workspace](command:manthaReef.scanWorkspace)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "manthaReef.scanWorkspace",
+          "when": "view == manthaReef.findings",
+          "group": "navigation"
+        },
+        {
+          "command": "manthaReef.clearFindings",
+          "when": "view == manthaReef.findings",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "manthaReef.explainFinding",
+          "when": "view == manthaReef.findings && viewItem == manthaReefFinding",
+          "group": "inline"
+        },
+        {
+          "command": "manthaReef.explainFinding",
+          "when": "view == manthaReef.findings && viewItem == manthaReefFinding",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "manthaReef.explainFinding",
+          "when": "false"
+        }
+      ]
     }
   },
   "scripts": {
@@ -90,14 +161,18 @@
     "test:unit": "npm run compile && mocha --ui tdd \"out/test/unit/**/*.test.js\""
   },
   "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
     "@types/mocha": "^10.0.10",
     "@types/node": "20.x",
     "@types/vscode": "^1.90.0",
     "@vscode/test-cli": "^0.0.9",
     "@vscode/test-electron": "^2.4.0",
     "eslint": "^8.57.0",
+    "mocha": "^10.8.2",
     "typescript": "^5.4.5",
-    "typescript-eslint": "^8.59.2",
-    "mocha": "^10.8.2"
+    "typescript-eslint": "^8.59.2"
+  },
+  "dependencies": {
+    "js-yaml": "^4.3.3"
   }
 }

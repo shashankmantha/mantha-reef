@@ -1,0 +1,88 @@
+# Weak crypto, disabled TLS checks and unsafe deserialization.
+- id: MR-TLS-VERIFY-OFF
+  title: TLS certificate verification disabled
+  severity: suspicious
+  cwe: CWE-295
+  languages: ['*']
+  pattern: '\bverify\s*=\s*False\b|rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*[''"]?0|InsecureSkipVerify\s*:\s*true|CURLOPT_SSL_VERIFYPEER\s*,\s*(?:false|0)'
+  explanation: Without certificate checks, anyone on the network path can read or change the traffic.
+  fix: Keep verification on; point it at a custom CA bundle if you need one.
+  examples:
+    match: ['requests.get(url, verify=False)', '{ rejectUnauthorized: false }', 'tls.Config{InsecureSkipVerify: true}']
+    noMatch: ['requests.get(url, verify=ca_path)']
+
+- id: MR-WEAK-HASH
+  title: MD5 or SHA-1 in use
+  severity: info
+  cwe: CWE-328
+  languages: ['*']
+  pattern: '\bhashlib\.(?:md5|sha1)\b|createHash\(\s*[''"](?:md5|sha1)[''"]|MessageDigest\.getInstance\(\s*"(?:MD5|SHA-?1)"|\b(?:md5|sha1)\s*\(\s*\$'
+  flags: i
+  explanation: MD5 and SHA-1 are broken for security uses such as passwords and signatures. Fine for checksums of trusted data.
+  fix: Use SHA-256 for integrity, and bcrypt, scrypt or Argon2 for passwords.
+  examples:
+    match: ['h = hashlib.md5(data)', 'crypto.createHash("sha1")']
+    noMatch: ['hashlib.sha256(data)']
+
+- id: MR-WEAK-CIPHER
+  title: DES, RC4 or ECB mode in use
+  severity: suspicious
+  cwe: CWE-327
+  languages: ['*']
+  pattern: 'Cipher\.getInstance\(\s*"(?:DES|DESede|RC4)[/"]|Cipher\.getInstance\(\s*"[^"]*/ECB/|\bAES\.MODE_ECB\b|\bDES\.new\(|createCipheriv\(\s*[''"](?:des|rc4|[a-z0-9-]*-ecb)'
+  flags: i
+  explanation: These ciphers or modes are broken or leak patterns in the data.
+  fix: Use AES-GCM or ChaCha20-Poly1305.
+  examples:
+    match: ['Cipher.getInstance("AES/ECB/PKCS5Padding")', 'AES.new(key, AES.MODE_ECB)']
+    noMatch: ['Cipher.getInstance("AES/GCM/NoPadding")']
+
+- id: MR-INSECURE-RANDOM
+  title: Non-cryptographic random used for a secret
+  severity: suspicious
+  cwe: CWE-338
+  languages: ['*']
+  pattern: '(?:token|secret|password|passwd|salt|nonce|otp|session)[^\n]*(?:Math\.random\(\)|\brandom\.(?:random|randint|choice|choices|getrandbits)\()'
+  flags: i
+  explanation: Math.random and Python's random module are predictable, so values made with them can be guessed.
+  fix: Use crypto.randomBytes / crypto.getRandomValues, or Python's secrets module.
+  examples:
+    match: ['const token = Math.random().toString(36)', 'otp = random.randint(100000, 999999)']
+    noMatch: ['token = secrets.token_hex(16)']
+
+- id: MR-PY-PICKLE
+  title: Unpickling data
+  severity: suspicious
+  cwe: CWE-502
+  languages: [python]
+  pattern: '\b(?:pickle|cPickle|dill|joblib|marshal)\.loads?\s*\('
+  explanation: Unpickling untrusted data runs arbitrary code.
+  fix: Only unpickle data you created yourself; use JSON for anything from outside.
+  examples:
+    match: ['obj = pickle.loads(request.data)']
+    noMatch: ['obj = json.loads(request.data)']
+
+- id: MR-PY-YAML-LOAD
+  title: yaml.load without a safe loader
+  severity: suspicious
+  cwe: CWE-502
+  languages: [python]
+  pattern: '\byaml\.(?:load|load_all)\s*\('
+  unless: 'SafeLoader|CSafeLoader|BaseLoader'
+  explanation: The default and full loaders can construct arbitrary Python objects from YAML.
+  fix: Use yaml.safe_load.
+  examples:
+    match: ['cfg = yaml.load(f)', 'yaml.load(f, Loader=yaml.Loader)']
+    noMatch: ['yaml.safe_load(f)', 'yaml.load(f, Loader=yaml.SafeLoader)']
+
+- id: MR-JAVA-OBJECT-INPUT-STREAM
+  title: Java native deserialization
+  severity: suspicious
+  cwe: CWE-502
+  languages: [java, kotlin]
+  pattern: '\bnew\s+ObjectInputStream\s*\(|\.readObject\s*\(\s*\)'
+  explanation: Deserializing untrusted bytes with ObjectInputStream can run code through gadget chains.
+  fix: Use a data format such as JSON, or an ObjectInputFilter allow list.
+  examples:
+    match: ['ObjectInputStream in = new ObjectInputStream(socket.getInputStream());']
+    noMatch: ['ObjectMapper mapper = new ObjectMapper();']

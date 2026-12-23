@@ -1,60 +1,60 @@
 import * as vscode from 'vscode';
 
+import { FindingsTreeProvider } from '../ui/findingsView';
 import { scanText } from './engine';
-import { BUILTIN_RULES } from './rules/builtin';
-import { Finding, Severity } from './types';
-
-const SOURCE = 'Mantha Reef';
-
-function toDiagnosticSeverity(severity: Severity): vscode.DiagnosticSeverity {
-	switch (severity) {
-		case 'threat':
-			return vscode.DiagnosticSeverity.Error;
-		case 'suspicious':
-			return vscode.DiagnosticSeverity.Warning;
-		default:
-			return vscode.DiagnosticSeverity.Information;
-	}
-}
-
-function toDiagnostic(finding: Finding): vscode.Diagnostic {
-	const range = new vscode.Range(finding.line, finding.startColumn, finding.line, finding.endColumn);
-	const diagnostic = new vscode.Diagnostic(
-		range,
-		`${finding.title}. ${finding.explanation}${finding.fix ? ` Fix: ${finding.fix}` : ''}`,
-		toDiagnosticSeverity(finding.severity)
-	);
-	diagnostic.source = SOURCE;
-	diagnostic.code = finding.cwe ? `${finding.ruleId} (${finding.cwe})` : finding.ruleId;
-	return diagnostic;
-}
+import { FindingsStore } from './findingsStore';
+import { loadRuleDirectory } from './ruleLoader';
+import { Rule } from './types';
+import { headline, scanWorkspace } from './workspaceScan';
 
 function shouldScan(document: vscode.TextDocument): boolean {
 	return document.uri.scheme === 'file' || document.uri.scheme === 'untitled';
 }
 
-/** Registers the scanner: Problems panel diagnostics, scan on open and save, and the scan command. */
-export function registerScanner(context: vscode.ExtensionContext): vscode.DiagnosticCollection {
-	const collection = vscode.languages.createDiagnosticCollection('mantha-reef');
+function loadRules(context: vscode.ExtensionContext, output: vscode.OutputChannel): Rule[] {
+	try {
+		const rules = loadRuleDirectory(context.asAbsolutePath('rules'));
+		output.appendLine(`Mantha Reef loaded ${rules.length} rules.`);
+		return rules;
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		output.appendLine(`Mantha Reef could not load its rules: ${message}`);
+		vscode.window.showErrorMessage(`Mantha Reef could not load its rules, so scanning is off. ${message}`);
+		return [];
+	}
+}
+
+/**
+ * Registers the scanner: rules from the rules/ folder, Problems panel
+ * diagnostics, scan on open and save, Scan Current File, Scan Workspace and
+ * the Findings view.
+ */
+export function registerScanner(context: vscode.ExtensionContext, output: vscode.OutputChannel): FindingsStore {
+	const rules = loadRules(context, output);
+	const store = new FindingsStore();
+	const tree = new FindingsTreeProvider(store);
 
 	const scanDocument = (document: vscode.TextDocument) => {
-		if (!shouldScan(document)) {
-			return;
+		if (!shouldScan(document) || rules.length === 0) {
+			return undefined;
 		}
 		const config = vscode.workspace.getConfiguration('manthaReef');
-		const result = scanText(document.getText(), BUILTIN_RULES, {
+		const result = scanText(document.getText(), rules, {
 			languageId: document.languageId,
 			maxLines: config.get<number>('scanner.maxLines', 20000),
 		});
-		collection.set(document.uri, result.findings.map(toDiagnostic));
+		store.set(document.uri, result.findings);
 		return result;
 	};
 
 	const isAutoScanOn = () =>
 		vscode.workspace.getConfiguration('manthaReef').get<boolean>('scanner.scanOnOpenAndSave', true);
 
+	let workspaceScanRunning = false;
+
 	context.subscriptions.push(
-		collection,
+		store,
+		vscode.window.registerTreeDataProvider('manthaReef.findings', tree),
 		vscode.workspace.onDidOpenTextDocument(document => {
 			if (isAutoScanOn()) {
 				scanDocument(document);
@@ -65,7 +65,7 @@ export function registerScanner(context: vscode.ExtensionContext): vscode.Diagno
 				scanDocument(document);
 			}
 		}),
-		vscode.workspace.onDidCloseTextDocument(document => collection.delete(document.uri)),
+		vscode.workspace.onDidDeleteFiles(event => event.files.forEach(uri => store.delete(uri))),
 		vscode.commands.registerCommand('manthaReef.scanCurrentFile', () => {
 			const editor = vscode.window.activeTextEditor;
 			if (!editor) {
@@ -83,12 +83,42 @@ export function registerScanner(context: vscode.ExtensionContext): vscode.Diagno
 					? `Mantha Reef: no indicators found by the built-in rules. This does not prove the file is safe.${coverage}`
 					: `Mantha Reef: ${count} finding${count === 1 ? '' : 's'}. See the Problems panel.${coverage}`
 			);
-		})
+		}),
+		vscode.commands.registerCommand('manthaReef.scanWorkspace', async () => {
+			if (!vscode.workspace.workspaceFolders?.length) {
+				vscode.window.showInformationMessage('Mantha Reef: open a folder to scan the workspace.');
+				return;
+			}
+			if (workspaceScanRunning) {
+				vscode.window.showInformationMessage('Mantha Reef: a workspace scan is already running.');
+				return;
+			}
+			workspaceScanRunning = true;
+			try {
+				const summary = await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: 'Mantha Reef: scanning workspace', cancellable: true },
+					(progress, token) => scanWorkspace(rules, store, progress, token)
+				);
+				const line = headline(summary);
+				output.appendLine('');
+				output.appendLine(line);
+				for (const skipped of summary.skipped) {
+					output.appendLine(`  not fully checked: ${skipped.path} (${skipped.reason})`);
+				}
+				const choice = await vscode.window.showInformationMessage(`Mantha Reef: ${line}`, 'Show details');
+				if (choice === 'Show details') {
+					output.show(true);
+				}
+			} finally {
+				workspaceScanRunning = false;
+			}
+		}),
+		vscode.commands.registerCommand('manthaReef.clearFindings', () => store.clear())
 	);
 
 	if (isAutoScanOn()) {
 		vscode.workspace.textDocuments.forEach(scanDocument);
 	}
 
-	return collection;
+	return store;
 }

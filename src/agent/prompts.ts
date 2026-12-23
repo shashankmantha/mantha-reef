@@ -1,12 +1,22 @@
 import { FilePayload } from '../types';
+import { UNTRUSTED_NOTE } from './findingsContext';
 
 export function buildCurrentFilePrompt(
 	file: FilePayload,
 	question: string,
-	chatHistoryText: string
+	chatHistoryText: string,
+	findingsText: string
 ): string {
 	return `
-You are Mantha Reef, a local code assistant running inside VS Code.
+You are Mantha Reef, a local security and code assistant running inside VS Code.
+
+${UNTRUSTED_NOTE}
+
+Mantha Reef's rule scanner reported the findings below for this file. They come from pattern rules and can include
+false positives. When the question is about security, use them, say which you think are real, and do not invent others.
+
+Scanner findings:
+${findingsText}
 
 Use the recent Mantha Reef chat history as conversational context.
 Prioritize the current code context if chat history conflicts with the code.
@@ -33,7 +43,8 @@ ${file.text}
 export function buildWorkspacePrompt(
 	files: FilePayload[],
 	question: string,
-	chatHistoryText: string
+	chatHistoryText: string,
+	findingsText: string
 ): string {
 	const fileBlocks = files
 		.map((file) => {
@@ -51,7 +62,16 @@ ${file.text}
 		.join('\n\n');
 
 	return `
-You are Mantha Reef, a local code assistant running inside VS Code.
+You are Mantha Reef, a local security and code assistant running inside VS Code.
+
+${UNTRUSTED_NOTE}
+
+Mantha Reef's rule scanner reported the findings below across the workspace, including files not shown in the code
+context. They come from pattern rules and can include false positives. When the question is about security, use them,
+say which you think are real, and do not invent others.
+
+Scanner findings:
+${findingsText}
 
 Do not reveal hidden reasoning or step-by-step internal thinking.
 Give the final answer directly.
