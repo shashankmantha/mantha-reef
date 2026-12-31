@@ -1,5 +1,11 @@
 # Change Log
 
+## Unreleased (M5, Ollama in Docker)
+
+- Start and Stop Ollama in Docker: Mantha Reef creates and manages one hardened container, reachable from this machine only, with models kept in a Docker volume. Local Ollama stays the default.
+- Download Ollama Model: pulls a model with progress, in Docker or local mode, and selects it.
+- New settings: manthaReef.ollama.mode and manthaReef.docker.port, image, gpu and contextLength. They can only be set for the user, so a repository can't choose which image runs.
+
 ## Unreleased (M4)
 
 - Agent: tool-capable Ollama models can call five read-only tools (scan_file, scan_workspace, list_findings, finding_details, read_file) while answering chat questions. The chat status shows each tool call.

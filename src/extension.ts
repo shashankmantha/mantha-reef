@@ -12,6 +12,8 @@ import { createNonce } from './ui/nonce';
 import { registerScanner } from './scanner/diagnostics';
 import { formatFindingsForPrompt } from './agent/findingsContext';
 import { registerExplainFinding } from './agent/explainFinding';
+import { getChatEndpoint } from './agent/endpoint';
+import { registerOllamaDocker } from './docker/commands';
 
 import {
 	addChatTurn,
@@ -39,6 +41,7 @@ export function activate(context: vscode.ExtensionContext) {
 		) + '\n(Only files scanned so far are included. Run Mantha Reef: Scan Workspace for full coverage.)';
 
 	let chatPanel: vscode.WebviewPanel | undefined;
+	let refreshPanelModels: (() => void) | undefined;
 
 	// Reads lastActiveTextEditor (declared below) only when a tool runs, after activation.
 	const toolHost = new WorkspaceToolHost(scanner, () => getActiveDocument(lastActiveTextEditor));
@@ -83,6 +86,7 @@ export function activate(context: vscode.ExtensionContext) {
 			chatPanel = panel;
 			panel.onDidDispose(() => {
 				chatPanel = undefined;
+				refreshPanelModels = undefined;
 			}, undefined, context.subscriptions);
 
 			const postCurrentContext = () => {
@@ -130,7 +134,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 			const postInstalledModels = async () => {
 				const config = vscode.workspace.getConfiguration('manthaReef');
-				const endpoint = config.get<string>('modelEndpoint', 'http://localhost:11434/api/chat');
+				const endpoint = getChatEndpoint();
 				const currentModel = config.get<string>('modelName', 'deepseek-r1:7b');
 
 				try {
@@ -148,6 +152,11 @@ export function activate(context: vscode.ExtensionContext) {
 						currentModel,
 					});
 				}
+			};
+
+			refreshPanelModels = () => {
+				postCurrentContext();
+				void postInstalledModels();
 			};
 
 			panel.webview.html = getChatWebviewHtml(panel.webview.cspSource, createNonce());
@@ -262,7 +271,7 @@ export function activate(context: vscode.ExtensionContext) {
 						}
 
 						const config = vscode.workspace.getConfiguration('manthaReef');
-						const endpoint = config.get<string>('modelEndpoint', 'http://localhost:11434/api/chat');
+						const endpoint = getChatEndpoint();
 						const model = config.get<string>('modelName', 'deepseek-r1:7b');
 						const maxCharsPerFile = config.get<number>('maxCharsPerFile', 12000);
 
@@ -338,7 +347,7 @@ export function activate(context: vscode.ExtensionContext) {
 						}
 
 						const config = vscode.workspace.getConfiguration('manthaReef');
-						const endpoint = config.get<string>('modelEndpoint', 'http://localhost:11434/api/chat');
+						const endpoint = getChatEndpoint();
 						const model = config.get<string>('modelName', 'deepseek-r1:7b');
 						const maxCharsPerFile = config.get<number>('maxCharsPerFile', 12000);
 						const maxWorkspaceFiles = config.get<number>('maxWorkspaceFiles', 20);
@@ -451,7 +460,7 @@ export function activate(context: vscode.ExtensionContext) {
 			}
 
 			const config = vscode.workspace.getConfiguration('manthaReef');
-			const endpoint = config.get<string>('modelEndpoint', 'http://localhost:11434/api/chat');
+			const endpoint = getChatEndpoint();
 			const model = config.get<string>('modelName', 'deepseek-r1:7b');
 			const maxCharsPerFile = config.get<number>('maxCharsPerFile', 12000);
 
@@ -519,6 +528,8 @@ export function activate(context: vscode.ExtensionContext) {
 			output.appendLine('Mantha Reef output cleared.');
 		}
 	);
+
+	registerOllamaDocker(context, output, () => refreshPanelModels?.());
 
 	registerExplainFinding(context, store, async () => {
 		const wasOpen = chatPanel !== undefined;

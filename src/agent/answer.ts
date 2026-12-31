@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { ensureOllamaReady } from '../docker/commands';
 import { runAgent, ToolHost } from './agentLoop';
 import { askOllama, chatOllama, ToolsNotSupportedError } from './ollamaClient';
 import { modelSupportsTools } from './ollamaModels';
@@ -30,6 +31,7 @@ export interface AnswerOptions {
  */
 export async function answerQuestion(options: AnswerOptions): Promise<string> {
 	const { endpoint, model, prompt } = options;
+	await ensureOllamaReady();
 	const enabled = vscode.workspace.getConfiguration('manthaReef').get<boolean>('agent.enabled', true);
 	if (!enabled || (await supportsTools(endpoint, model)) === false) {
 		return askOllama(endpoint, model, prompt);

@@ -3,6 +3,8 @@ import * as vscode from 'vscode';
 import { addChatTurn, formatChatHistoryForPrompt, getChatHistory } from '../memory/chatHistory';
 import { FindingsStore } from '../scanner/findingsStore';
 import { Finding } from '../scanner/types';
+import { ensureOllamaReady } from '../docker/commands';
+import { getChatEndpoint } from './endpoint';
 import { buildExplainFindingPrompt } from './findingsContext';
 import { askOllama } from './ollamaClient';
 
@@ -91,7 +93,7 @@ export function registerExplainFinding(
 			const document = await vscode.workspace.openTextDocument(ref.uri);
 			const path = vscode.workspace.asRelativePath(ref.uri, false);
 			const config = vscode.workspace.getConfiguration('manthaReef');
-			const endpoint = config.get<string>('modelEndpoint', 'http://localhost:11434/api/chat');
+			const endpoint = getChatEndpoint();
 			const model = config.get<string>('modelName', 'deepseek-r1:7b');
 			const question = `Explain ${ref.finding.ruleId} at ${path}:${ref.finding.line + 1}`;
 			const workspace = vscode.workspace.getWorkspaceFolder(ref.uri)?.name ?? 'No workspace folder';
@@ -107,6 +109,7 @@ export function registerExplainFinding(
 			post({ command: 'thinking', text: `Explaining ${ref.finding.ruleId} locally with ${model}...`, file: path, workspace, model, question });
 
 			try {
+				await ensureOllamaReady();
 				const answer = await askOllama(endpoint, model, prompt);
 				await addChatTurn(context, { scope: 'file', question, answer, file: path });
 				post({ command: 'history', history: getChatHistory(context) });

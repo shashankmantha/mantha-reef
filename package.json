@@ -47,6 +47,18 @@
         "command": "manthaReef.explainFinding",
         "title": "Mantha Reef: Explain Finding",
         "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "manthaReef.startOllamaDocker",
+        "title": "Mantha Reef: Start Ollama in Docker"
+      },
+      {
+        "command": "manthaReef.stopOllamaDocker",
+        "title": "Mantha Reef: Stop Ollama in Docker"
+      },
+      {
+        "command": "manthaReef.pullModel",
+        "title": "Mantha Reef: Download Ollama Model"
       }
     ],
     "configuration": {
@@ -55,7 +67,60 @@
         "manthaReef.modelEndpoint": {
           "type": "string",
           "default": "http://localhost:11434/api/chat",
-          "description": "Ollama chat endpoint."
+          "description": "Chat endpoint of your own Ollama. Used when manthaReef.ollama.mode is \"local\"."
+        },
+        "manthaReef.ollama.mode": {
+          "type": "string",
+          "enum": [
+            "local",
+            "docker"
+          ],
+          "enumDescriptions": [
+            "Use the Ollama at manthaReef.modelEndpoint.",
+            "Use the Ollama container that Mantha Reef manages."
+          ],
+          "default": "local",
+          "scope": "machine",
+          "description": "Which Ollama to use. \"Mantha Reef: Start Ollama in Docker\" switches this to docker."
+        },
+        "manthaReef.docker.port": {
+          "type": "integer",
+          "default": 11435,
+          "minimum": 1,
+          "maximum": 65535,
+          "scope": "machine",
+          "description": "Port for Ollama in Docker, reachable from this machine only. Run Start Ollama in Docker again after changing any docker setting."
+        },
+        "manthaReef.docker.image": {
+          "type": "string",
+          "default": "ollama/ollama:latest",
+          "scope": "machine",
+          "description": "Ollama Docker image. With the default and an AMD GPU, ollama/ollama:rocm is used."
+        },
+        "manthaReef.docker.gpu": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "none",
+            "nvidia",
+            "amd"
+          ],
+          "enumDescriptions": [
+            "Use an NVIDIA GPU if Docker is set up for one, otherwise the CPU.",
+            "CPU only.",
+            "Pass all NVIDIA GPUs. Needs the NVIDIA Container Toolkit.",
+            "Pass an AMD GPU through ROCm. Linux only."
+          ],
+          "default": "auto",
+          "scope": "machine",
+          "description": "GPU for Ollama in Docker."
+        },
+        "manthaReef.docker.contextLength": {
+          "type": "integer",
+          "default": 8192,
+          "minimum": 2048,
+          "scope": "machine",
+          "description": "Context window, in tokens, for models in Docker. Higher fits more code and uses more memory."
         },
         "manthaReef.modelName": {
           "type": "string",
