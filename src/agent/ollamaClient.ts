@@ -1,28 +1,23 @@
 import { OllamaChatResponse } from '../types';
+import { JsonReply, postJson } from './postJson';
 
 export async function askOllama(
 	endpoint: string,
 	model: string,
 	prompt: string
 ): Promise<string> {
-	let response: Response;
+	let response: JsonReply;
 
 	try {
-		response = await fetch(endpoint, {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-			},
-			body: JSON.stringify({
-				model,
-				stream: false,
-				messages: [
-					{
-						role: 'user',
-						content: prompt,
-					},
-				],
-			}),
+		response = await postJson(endpoint, {
+			model,
+			stream: false,
+			messages: [
+				{
+					role: 'user',
+					content: prompt,
+				},
+			],
 		});
 	} catch (error) {
 		throw new Error(
@@ -33,7 +28,7 @@ export async function askOllama(
 	}
 
 	if (!response.ok) {
-		const errorBody = await response.text().catch(() => '');
+		const errorBody = response.body;
 
 		throw new Error(
 			`Ollama request failed for model "${model}": ${response.status} ${response.statusText}` +
@@ -41,7 +36,7 @@ export async function askOllama(
 		);
 	}
 
-	const data = await response.json() as OllamaChatResponse;
+	const data = JSON.parse(response.body) as OllamaChatResponse;
 
 	if (!data.message?.content) {
 		throw new Error(`Ollama response from model "${model}" did not include message.content.`);
@@ -82,14 +77,10 @@ export async function chatOllama(
 	messages: OllamaMessage[],
 	tools?: OllamaTool[]
 ): Promise<OllamaMessage> {
-	let response: Response;
+	let response: JsonReply;
 
 	try {
-		response = await fetch(endpoint, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ model, stream: false, messages, ...(tools && tools.length > 0 ? { tools } : {}) }),
-		});
+		response = await postJson(endpoint, { model, stream: false, messages, ...(tools && tools.length > 0 ? { tools } : {}) });
 	} catch (error) {
 		throw new Error(
 			`Failed to reach Ollama at ${endpoint} using model "${model}". ` +
@@ -98,7 +89,7 @@ export async function chatOllama(
 	}
 
 	if (!response.ok) {
-		const errorBody = await response.text().catch(() => '');
+		const errorBody = response.body;
 		if (tools && /does not support tools/i.test(errorBody)) {
 			throw new ToolsNotSupportedError(`Model "${model}" does not support tools.`);
 		}
@@ -108,7 +99,7 @@ export async function chatOllama(
 		);
 	}
 
-	const data = await response.json() as { message?: OllamaMessage };
+	const data = JSON.parse(response.body) as { message?: OllamaMessage };
 	if (!data.message) {
 		throw new Error(`Ollama response from model "${model}" did not include a message.`);
 	}

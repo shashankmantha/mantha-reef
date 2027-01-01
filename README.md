@@ -29,7 +29,7 @@ Next: Mantha Ray deep scans.
 ## Ollama in Docker
 
 1. Run **Mantha Reef: Start Ollama in Docker** from the Command Palette. The first time, it asks before downloading the Ollama image (several GB).
-2. Pick a model to download. The container keeps its own models, separate from a local Ollama.
+2. Pick a model to download. The container keeps its own models, separate from a local Ollama. Without a GPU, pick `llama3.2:3b`: reasoning models such as `qwen3` can take many minutes per answer on a CPU.
 3. Chat as usual. If the container is stopped when you ask something, Mantha Reef starts it again.
 
 **Mantha Reef: Stop Ollama in Docker** stops it and offers to switch back to local Ollama. Models are kept. **Mantha Reef: Download Ollama Model** adds models, in Docker or local mode. The container keeps running when VS Code closes.

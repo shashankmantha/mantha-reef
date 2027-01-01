@@ -16,8 +16,8 @@ import {
 const container = new OllamaContainer(runDocker);
 
 const SUGGESTED_MODELS: vscode.QuickPickItem[] = [
-	{ label: 'qwen3:4b', description: '★ tool calling, smaller and faster on a CPU' },
-	{ label: 'qwen3:8b', description: '★ tool calling, better answers, needs about 8 GB of memory' },
+	{ label: 'llama3.2:3b', description: '★ tool calling, best on a CPU, simpler answers' },
+	{ label: 'qwen3:8b', description: '★ tool calling, reasons first, best with a GPU, needs about 8 GB of memory' },
 	{ label: 'llama3.1:8b', description: '★ tool calling, needs about 8 GB of memory' },
 ];
 

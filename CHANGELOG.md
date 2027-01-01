@@ -4,6 +4,8 @@
 
 - Start and Stop Ollama in Docker: Mantha Reef creates and manages one hardened container, reachable from this machine only, with models kept in a Docker volume. Local Ollama stays the default.
 - Download Ollama Model: pulls a model with progress, in Docker or local mode, and selects it.
+- Fixed: answers that took more than 5 minutes, common on a CPU, failed with "fetch failed". Mantha Reef now waits until the model is done.
+- Suggested models now start with llama3.2:3b, which is much faster on a CPU than qwen3.
 - New settings: manthaReef.ollama.mode and manthaReef.docker.port, image, gpu and contextLength. They can only be set for the user, so a repository can't choose which image runs.
 
 ## Unreleased (M4)
